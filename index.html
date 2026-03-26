@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Visualisateur 3D</title>
+
+<style>
+    body {
+        margin: 0;
+        font-family: sans-serif;
+        background: #f3f3f3;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 20px;
+    }
+
+    h1 {
+        margin-bottom: 20px;
+    }
+
+    #viewer {
+        width: 90%;
+        max-width: 1000px;
+        height: 600px;
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+        overflow: hidden;
+    }
+
+    #picker {
+        margin-bottom: 20px;
+        padding: 10px 20px;
+        border-radius: 12px;
+        border: none;
+        background: #4a69bd;
+        color: white;
+        font-size: 16px;
+        cursor: pointer;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>Visualisateur 3D – HTML + JavaScript</h1>
+
+<input id="fileInput" type="file" accept=".glb,.gltf" />
+
+<div id="viewer"></div>
+
+<!-- Three.js + GLTFLoader CDN -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.161/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.161/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.161/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+    const viewer = document.getElementById("viewer");
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(viewer.clientWidth, viewer.clientHeight);
+    renderer.setClearColor(0xffffff, 1);
+    viewer.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(
+        45,
+        viewer.clientWidth / viewer.clientHeight,
+        0.1,
+        100
+    );
+    camera.position.set(2, 2, 2);
+
+    // Lumières
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+    dirLight.position.set(5, 5, 5);
+    scene.add(dirLight);
+
+    // Contrôles (rotation, zoom)
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+
+    // Loader GLTF/GLB
+    const loader = new THREE.GLTFLoader();
+
+    // Charger un fichier depuis le picker
+    document.getElementById("fileInput").onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const url = URL.createObjectURL(file);
+
+        loader.load(url, (gltf) => {
+            scene.clear(); // Nettoie l'ancienne scène
+            scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+            scene.add(dirLight);
+            scene.add(gltf.scene);
+        });
+    };
+
+    function animate() {
+        requestAnimationFrame(animate);
+        renderer.render(scene, camera);
+    }
+
+    animate();
+</script>
+
+</body>
+</html>
