@@ -1,127 +1,80 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Visualisateur 3D</title>
+    <meta charset="UTF-8">
+    <title>Viewer 3D Tiles - Local File</title>
 
-<style>
-    body {
-        margin: 0;
-        font-family: sans-serif;
-        background: #f3f3f3;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        padding: 20px;
-    }
+    <script src="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Cesium.js"></script>
+    <link href="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
 
-    h1 {
-        margin-bottom: 20px;
-    }
-
-    #viewer {
-        width: 90%;
-        max-width: 1000px;
-        height: 600px;
-        background: white;
-        border-radius: 20px;
-        box-shadow: 0 5px 20px rgba(0,0,0,0.1);
-        overflow: hidden;
-    }
-
-    #picker {
-        margin-bottom: 20px;
-        padding: 10px 20px;
-        border-radius: 12px;
-        border: none;
-        background: #4a69bd;
-        color: white;
-        font-size: 16px;
-        cursor: pointer;
-    }
-</style>
+    <style>
+        html, body, #cesiumContainer {
+            width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden;
+        }
+        #filePicker {
+            position: absolute;
+            top: 10px; left: 10px;
+            z-index: 10;
+            background: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+        }
+    </style>
 </head>
-
 <body>
 
-<h1>Visualisateur de météorites 3D</h1>
+<input id="filePicker" type="file" accept=".json">
 
-<input id="fileInput" type="file" accept=".glb,.gltf" />
-
-<div id="viewer"></div>
-
-<!-- Three.js + GLTFLoader CDN -->
-<script src="https://cdn.jsdelivr.net/npm/three@0.161/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.161/examples/js/loaders/GLTFLoader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.161/examples/js/controls/OrbitControls.js"></script>
+<div id="cesiumContainer"></div>
 
 <script>
-const viewer = document.getElementById("viewer");
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(viewer.clientWidth, viewer.clientHeight);
-renderer.setClearColor(0xffffff, 1);
-viewer.appendChild(renderer.domElement);
+const viewer = new Cesium.Viewer("cesiumContainer", {
+    timeline: false,
+    animation: false,
+    baseLayerPicker: false,
+    geocoder: false
+});
 
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(
-    45,
-    viewer.clientWidth / viewer.clientHeight,
-    0.1,
-    1000
-);
-camera.position.set(3, 3, 3);
+document.getElementById("filePicker").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
 
-// Lumières
-const ambient = new THREE.AmbientLight(0xffffff, 0.8);
-scene.add(ambient);
-
-const dirLight = new THREE.DirectionalLight(0xffffff, 1);
-dirLight.position.set(5, 5, 5);
-scene.add(dirLight);
-
-// Contrôles
-const controls = new THREE.OrbitControls(camera, renderer.domElement);
-
-// Loader
-const loader = new THREE.GLTFLoader();
-
-let currentModel = null;
-
-document.getElementById("fileInput").onchange = (e) => {
-    const file = e.target.files[0];
     if (!file) return;
+    if (file.name !== "tileset.json") {
+        alert("Veuillez sélectionner un fichier tileset.json exporté depuis Metashape.");
+        return;
+    }
 
-    const url = URL.createObjectURL(file);
+    const directoryHandle = await getDirectoryFromFile(file);
+    const blobUrl = await createBlobURLRecursive(directoryHandle, file.name);
 
-    loader.load(url, (gltf) => {
-        // Retirer l'ancien modèle
-        if (currentModel) {
-            scene.remove(currentModel);
-        }
+    const tileset = await Cesium.Cesium3DTileset.fromUrl(blobUrl);
+    viewer.scene.primitives.add(tileset);
 
-        currentModel = gltf.scene;
-        scene.add(currentModel);
-
-        // Auto-centre + auto-scale
-        const box = new THREE.Box3().setFromObject(currentModel);
-        const size = box.getSize(new THREE.Vector3());
-        const center = box.getCenter(new THREE.Vector3());
-
-        currentModel.position.sub(center); // centre
-        const maxDim = Math.max(size.x, size.y, size.z);
-        const scale = 2 / maxDim; 
-        currentModel.scale.setScalar(scale);
-        camera.position.set(3, 3, 3);
-        controls.update();
+    tileset.readyPromise.then(() => {
+        viewer.zoomTo(tileset);
     });
-};
+});
 
-function animate() {
-    requestAnimationFrame(animate);
-    renderer.render(scene, camera);
+async function getDirectoryFromFile(file) {
+    const handle = await window.showDirectoryPicker();
+    return handle;
 }
-animate();
+
+async function createBlobURLRecursive(dirHandle, entryName) {
+    async function getFile(path) {
+        const parts = path.split("/");
+        let handle = dirHandle;
+        for (const part of parts) {
+            handle = await handle.getFileHandle(part).catch(() => null);
+            if (!handle) return null;
+        }
+        return handle.getFile();
+    }
+
+    const file = await getFile(entryName);
+    return URL.createObjectURL(file);
+}
 </script>
 
 </body>
